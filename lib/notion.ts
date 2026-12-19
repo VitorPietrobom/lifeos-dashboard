@@ -55,20 +55,28 @@ function dateStart(p: Page): string | undefined {
   return p?.date?.start ?? undefined;
 }
 
-const userNames = new Map<string, string>();
-/** "Me" for a person, the bot's name for an integration (e.g. Claude). */
-async function whoIs(user: Page): Promise<string | undefined> {
+const userNames = new Map<string, string | undefined>();
+/**
+ * The bot's name for an integration edit (e.g. a Claude connector), otherwise undefined.
+ * Edits made through Notion's MCP connector are attributed to the human account, so a
+ * person can't be told apart from an agent: we omit provenance rather than guess "Me".
+ */
+async function botName(user: Page): Promise<string | undefined> {
   if (!user?.id) return undefined;
   if (userNames.has(user.id)) return userNames.get(user.id);
   try {
     const u: Page = await notion().users.retrieve({ user_id: user.id });
-    const name = u.type === "person" ? "Me" : u.name || undefined;
-    if (name) userNames.set(user.id, name);
+    const name = u.type === "bot" ? u.name || undefined : undefined;
+    userNames.set(user.id, name);
     return name;
   } catch {
     return undefined;
   }
 }
+
+/** Areas whose details never appear on the screen. */
+const PRIVATE_AREA = /finan|health|sa[uú]de|journal|di[aá]rio/i;
+export const isPrivateArea = (area?: string) => !!area && PRIVATE_AREA.test(area);
 
 export type NotionSnapshot = {
   tasks: Task[]; // open tasks, priority order
@@ -134,30 +142,38 @@ export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
     .filter((p) => statusOf(p) === "Active")
     .sort((a, b) => b.last_edited_time.localeCompare(a.last_edited_time));
 
+  // Private areas (Finance, Health, Journal) are masked here, on the server,
+  // so their details never reach the browser.
+  const label = (t: Task) => (isPrivateArea(t.area) ? `${t.area} · private` : t.title);
+
   const projects: Project[] = await Promise.all(
     activeProjects.slice(0, 12).map(async (p) => {
       const name = text(prop(p, "Name"));
+      const area = projectArea(p);
+      const priv = isPrivateArea(area);
       return {
         id: p.id,
         name,
-        area: projectArea(p),
+        area,
         status: statusOf(p),
-        brief: text(prop(p, "Brief")) || undefined,
-        nextAction: text(prop(p, "Next action")) || undefined,
-        lastChange: { who: await whoIs(p.last_edited_by), at: p.last_edited_time },
-        openTasks: open.filter((t) => t.project === name).slice(0, 6).map((t) => ({ title: t.title, who: t.assignedTo })),
+        brief: priv ? undefined : text(prop(p, "Brief")) || undefined,
+        nextAction: priv ? "Private" : text(prop(p, "Next action")) || undefined,
+        lastChange: { who: await botName(p.last_edited_by), at: p.last_edited_time },
+        openTasks: open.filter((t) => t.project === name).slice(0, 6).map((t) => ({ title: label(t), who: t.assignedTo })),
       };
     }),
   );
 
   // Activity: recent task completions/creations and project edits from the last 3 days.
+  // "who" comes from the task's own Executed by field, or the integration that made the change.
   const since = now.getTime() - 3 * 86_400_000;
   const recent: (Activity & { _t: number })[] = [];
   for (const t of allTasks) {
+    const what = isPrivateArea(t.area) ? `a ${t.area} task` : t.title;
     if (t.status === "Done" && Date.parse(t._edited) > since) {
-      recent.push({ at: t._edited, _t: Date.parse(t._edited), who: t._executedBy ?? t.assignedTo, text: `Finished ${t.title}` });
+      recent.push({ at: t._edited, _t: Date.parse(t._edited), who: t._executedBy, text: `Finished ${what}` });
     } else if (Date.parse(t._created) > since) {
-      recent.push({ at: t._created, _t: Date.parse(t._created), who: await whoIs(t._page.created_by), text: `Added ${t.title}` });
+      recent.push({ at: t._created, _t: Date.parse(t._created), who: await botName(t._page.created_by), text: `Added ${what}` });
     }
   }
   for (const p of projects) {
@@ -172,7 +188,8 @@ export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
 
   const strip = ({ _edited, _created, _executedBy, _page, ...t }: (typeof allTasks)[number]): Task => {
     void _edited; void _created; void _executedBy; void _page;
-    return t;
+    if (!isPrivateArea(t.area)) return t;
+    return { ...t, title: label(t), note: undefined, project: undefined };
   };
 
   return {

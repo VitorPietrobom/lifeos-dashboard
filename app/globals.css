@@ -85,6 +85,11 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tag.over { font-weight: 700; }
 .tag.over::before { content: ""; display: inline-block; width: 8px; height: 8px; background: var(--data-orange); margin-right: 8px; vertical-align: 1px; }
 
+/* One line per item: long titles end in an ellipsis instead of wrapping. */
+.focus-title, .project-name, .project-next, .act .x {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+
 /* Projects */
 .project-row { padding: 18px 0; gap: 24px; }
 .project-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -103,7 +108,7 @@ button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .act { display: flex; align-items: baseline; gap: 20px; padding: 16px 0; border-bottom: 1px solid var(--hairline); }
 .act .t { font-size: 15px; color: var(--ink-60); width: 52px; flex-shrink: 0; }
 .act .w { font-size: 15px; font-weight: 500; width: 120px; flex-shrink: 0; }
-.act .x { font-size: 19px; min-width: 0; }
+.act .x { font-size: 19px; flex: 1 1 auto; }
 .act.extra { display: none; }
 @media (min-width: 1600px) { .act.extra { display: flex; } }
 .private { display: flex; gap: 32px; font-size: 15px; color: var(--ink-60); flex-wrap: wrap; }
