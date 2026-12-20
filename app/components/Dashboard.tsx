@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Icon, type IconName } from "./icons";
 import type { CalendarEvent, Dashboard as Data, Health as HealthData, HealthValue, NextItem, Project } from "@/lib/types";
 
 // Option C2, "daily brief": date, one headline, three things to do next,
@@ -125,7 +126,7 @@ function DoNext({ items, today }: { items: NextItem[]; today: string }) {
   return (
     <section aria-label="Do next" className="b-next">
       <div className="b-label-row">
-        <h2 className="b-label">Do next</h2>
+        <h2 className="b-label"><Icon name="check" />Do next</h2>
         {total > 0 && <span className="b-label-aside">{plural(total, "pomodoro")} · {duration(total)}</span>}
       </div>
       {items.length === 0 && <p className="b-empty">Nothing to do next.</p>}
@@ -136,8 +137,16 @@ function DoNext({ items, today }: { items: NextItem[]; today: string }) {
             <div className="b-task-main">
               <span className="b-task-title">{t.title}</span>
               <span className="b-task-meta">
-                <span>{t.meta}</span>
-                {late && <span className={late.late ? "b-late" : undefined}>{late.text}</span>}
+                <span className="b-meta-text">
+                  {t.private && <Icon name="lock" />}
+                  {t.meta}
+                </span>
+                {late && (
+                  <span className={`b-due${late.late ? " b-late" : ""}`}>
+                    <Icon name="clock" />
+                    {late.text}
+                  </span>
+                )}
               </span>
             </div>
             {!!t.pomodoros && (
@@ -172,15 +181,20 @@ function Today({ events, now, tz }: { events: CalendarEvent[]; now: Date; tz: st
 
   const row = (e: CalendarEvent, past: boolean) => (
     <div key={e.id} className={`b-event${past ? " is-past" : ""}`}>
-      <span className="b-event-time">{e.allDay ? "All day" : hhmm(e.start, tz)}</span>
+      <span className="b-event-time">{e.allDay ? <Icon name="calendar" className="b-allday" /> : hhmm(e.start, tz)}</span>
       <span className="b-event-title">{e.title}</span>
-      {e.location && <span className="b-event-place">{e.location.split(",")[0]}</span>}
+      {e.location && (
+        <span className="b-event-place">
+          <Icon name="pin" />
+          {e.location.split(",")[0]}
+        </span>
+      )}
     </div>
   );
 
   return (
     <section aria-label="Today" className="b-today">
-      <h2 className="b-label">Today</h2>
+      <h2 className="b-label"><Icon name="sun" />Today</h2>
       {events.length === 0 ? (
         <p className="b-empty">Nothing on the calendar.</p>
       ) : (
@@ -213,7 +227,7 @@ function Tomorrow({ events, tz }: { events: CalendarEvent[]; tz: string }) {
   const list = [...events.filter((e) => !e.allDay), ...events.filter((e) => e.allDay)].slice(0, 3);
   return (
     <section aria-label="Tomorrow" className="b-tomorrow">
-      <h2 className="b-label">Tomorrow</h2>
+      <h2 className="b-label"><Icon name="sunrise" />Tomorrow</h2>
       {list.length === 0 ? (
         <p className="b-empty">Nothing on the calendar.</p>
       ) : (
@@ -234,7 +248,7 @@ function Projects({ projects }: { projects: Project[] }) {
   if (projects.length === 0) return null;
   return (
     <section aria-label="Projects in motion" className="b-projects">
-      <h2 className="b-label">Projects in motion</h2>
+      <h2 className="b-label"><Icon name="layers" />Projects in motion</h2>
       {projects.map((p) => (
         <div key={p.id} className="b-project">
           <span className="b-project-name">{p.name.replace(/\s*\([^)]*\)\s*$/, "")}</span>
@@ -254,17 +268,24 @@ function age(v: HealthValue, today: string) {
   return new Date(`${v.date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
 }
 
+/** Up / down / level against the 7-day average (within 5% counts as level). */
+function trend(v: HealthValue): IconName | undefined {
+  if (v.avg === undefined || v.avg === 0) return undefined;
+  const r = v.value / v.avg;
+  return r > 1.05 ? "up" : r < 0.95 ? "down" : "flat";
+}
+
 function Health({ health, today }: { health: HealthData; today: string }) {
   const { sleep, steps, exercise, restingHr, hrv } = health;
-  const cells: { key: string; value: string; unit?: string; label: string; sub: (string | null | false | undefined)[] }[] = [];
+  const cells: { key: string; icon: IconName; value: string; unit?: string; label: string; trend?: IconName; sub: (string | null | false | undefined)[] }[] = [];
   if (sleep) cells.push({
-    key: "sleep", value: nf(sleep.value, 1), unit: "h", label: "Sleep",
+    key: "sleep", icon: "moon", trend: trend(sleep), value: nf(sleep.value, 1), unit: "h", label: "Sleep",
     sub: [sleep.avg !== undefined && `avg ${nf(sleep.avg, 1)} h`, age(sleep, today)],
   });
   if (steps || exercise) {
     const lead = steps ?? exercise!;
     cells.push({
-      key: "steps", value: steps ? nf(steps.value) : nf(exercise!.value), unit: steps ? undefined : "min",
+      key: "steps", icon: "steps", trend: steps && !steps.partial ? trend(steps) : undefined, value: steps ? nf(steps.value) : nf(exercise!.value), unit: steps ? undefined : "min",
       label: steps ? (steps.partial && steps.date === today ? "Steps so far" : "Steps") : "Exercise",
       sub: [
         steps?.partial && steps.date !== today && "partial day",
@@ -277,7 +298,7 @@ function Health({ health, today }: { health: HealthData; today: string }) {
   if (restingHr || hrv) {
     const lead = restingHr ?? hrv!;
     cells.push({
-      key: "heart", value: nf(lead.value), unit: restingHr ? "bpm" : "ms", label: restingHr ? "Resting HR" : "HRV",
+      key: "heart", icon: "heart", trend: trend(lead), value: nf(lead.value), unit: restingHr ? "bpm" : "ms", label: restingHr ? "Resting HR" : "HRV",
       sub: [
         restingHr && hrv && `HRV ${nf(hrv.value)} ms`,
         lead.avg !== undefined && `avg ${nf(lead.avg)}`,
@@ -288,7 +309,7 @@ function Health({ health, today }: { health: HealthData; today: string }) {
   if (!cells.length) return null;
   return (
     <section aria-label="Health" className="b-health">
-      <h2 className="b-label">Health</h2>
+      <h2 className="b-label"><Icon name="pulse" />Health</h2>
       <div className="b-health-row">
         {cells.map((c) => (
           <div key={c.key} className="b-hm">
@@ -296,8 +317,14 @@ function Health({ health, today }: { health: HealthData; today: string }) {
               {c.value}
               {c.unit && <span className="b-hm-unit"> {c.unit}</span>}
             </span>
-            <span className="b-hm-label">{c.label}</span>
-            <span className="b-hm-sub">{c.sub.filter(Boolean).join(" · ")}</span>
+            <span className="b-hm-label">
+              <Icon name={c.icon} />
+              {c.label}
+            </span>
+            <span className="b-hm-sub">
+              {c.trend && <Icon name={c.trend} className="b-trend" />}
+              {c.sub.filter(Boolean).join(" · ")}
+            </span>
           </div>
         ))}
       </div>
