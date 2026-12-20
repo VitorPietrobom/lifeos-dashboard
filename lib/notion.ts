@@ -1,6 +1,6 @@
 import "server-only";
 import { Client } from "@notionhq/client";
-import type { Activity, Project, Task } from "./types";
+import type { Activity, NextItem, Project, Task } from "./types";
 import { ymdIn } from "./time";
 
 // Reads Life OS from Notion with an internal integration token (NOTION_TOKEN).
@@ -10,6 +10,8 @@ const DS = {
   tasks: process.env.NOTION_TASKS_DS || "43b0452e-03e8-8195-876d-000ba7b7533c",
   projects: process.env.NOTION_PROJECTS_DS || "43b0452e-03e8-8139-b5e7-000beea65c8d",
   areas: process.env.NOTION_AREAS_DS || "43b0452e-03e8-815a-8ee2-000b58a12d65",
+  /** Optional "Daily brief" data source (Date + Headline), written by an agent each morning. */
+  brief: process.env.NOTION_BRIEF_DS || "",
 };
 
 export function notionConfigured() {
@@ -54,6 +56,23 @@ function relationIds(p: Page): string[] {
 function dateStart(p: Page): string | undefined {
   return p?.date?.start ?? undefined;
 }
+function num(p: Page): number | undefined {
+  return typeof p?.number === "number" ? p.number : undefined;
+}
+/** "Viral Studio (Roblox tycoon)" -> "Viral Studio" */
+export const shortName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "") || name;
+
+/** Today's agent-written headline from the optional Daily brief data source. */
+async function readHeadline(today: string): Promise<string | undefined> {
+  if (!DS.brief) return undefined;
+  const res = await notion().dataSources.query({
+    data_source_id: DS.brief,
+    filter: { property: "Date", date: { equals: today } },
+    page_size: 1,
+  });
+  const page: Page = res.results[0];
+  return page ? text(prop(page, "Headline")) || undefined : undefined;
+}
 
 const userNames = new Map<string, string | undefined>();
 /**
@@ -85,15 +104,18 @@ export type NotionSnapshot = {
   projects: Project[]; // active, most recently changed first
   projectCounts: { active: number; paused: number };
   activity: Activity[];
+  doNext: NextItem[];
+  headline?: string;
 };
 
 export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
-  const [areaPages, projectPages, taskPages] = await Promise.all([
+  const today = ymdIn(now);
+  const [areaPages, projectPages, taskPages, headline] = await Promise.all([
     queryAll(DS.areas, 200),
     queryAll(DS.projects, 500),
     queryAll(DS.tasks, 1500),
+    readHeadline(today).catch(() => undefined),
   ]);
-  const today = ymdIn(now);
 
   const areaName = new Map<string, string>(areaPages.map((a) => [a.id, text(prop(a, "Name"))]));
   const projectById = new Map<string, Page>(projectPages.map((p) => [p.id, p]));
@@ -114,6 +136,7 @@ export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
       due,
       overdue: status !== "Done" && !!dueDay && dueDay < today,
       note: text(prop(t, "Notes")) || undefined,
+      pomodoros: num(prop(t, "Pomodoros")),
       _edited: t.last_edited_time,
       _created: t.created_time,
       _executedBy: choice(prop(t, "Executed by")),
@@ -160,6 +183,7 @@ export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
         nextAction: priv ? "Private" : text(prop(p, "Next action")) || undefined,
         lastChange: { who: await botName(p.last_edited_by), at: p.last_edited_time },
         openTasks: open.filter((t) => t.project === name).slice(0, 6).map((t) => ({ title: label(t), who: t.assignedTo })),
+        line: priv ? "Private" : text(prop(p, "Next action")) || undefined,
       };
     }),
   );
@@ -192,7 +216,55 @@ export async function readNotion(now = new Date()): Promise<NotionSnapshot> {
     return { ...t, title: label(t), note: undefined, project: undefined };
   };
 
+  // Do next: my own actionable tasks. Overdue first (oldest first), then due today,
+  // then by project (most recently active project first), then Doing before To do.
+  const projRank = new Map<string, number>(activeProjects.map((p, i) => [text(prop(p, "Name")), i]));
+  const urgency = (t: Task) => (t.overdue ? 0 : t.due?.slice(0, 10) === today ? 1 : 2);
+  const candidates = open
+    .filter((t) => (!t.assignedTo || t.assignedTo === "Me") && t.status !== "Blocked")
+    .sort(
+      (a, b) =>
+        urgency(a) - urgency(b) ||
+        (urgency(a) === 0 ? (a.due ?? "").localeCompare(b.due ?? "") : 0) ||
+        (projRank.get(a.project ?? "") ?? 999) - (projRank.get(b.project ?? "") ?? 999) ||
+        (a.status === "Doing" ? 0 : 1) - (b.status === "Doing" ? 0 : 1) ||
+        (a.due ?? "9").localeCompare(b.due ?? "9"),
+    );
+  // A private area's tasks collapse into one masked row ("2 Finance tasks"), so they
+  // keep their place in the order without showing any detail.
+  const doNext: NextItem[] = [];
+  const groups = new Map<string, NextItem & { n: number }>();
+  for (const t of candidates) {
+    if (isPrivateArea(t.area)) {
+      const g = groups.get(t.area!);
+      if (g) {
+        g.n += 1;
+        g.title = `${g.n} ${t.area} tasks`;
+        if (t.pomodoros) g.pomodoros = (g.pomodoros ?? 0) + t.pomodoros;
+        continue;
+      }
+      const item = { id: `private-${t.area}`, title: `1 ${t.area} task`, meta: `${t.area} · private`, due: t.due, overdue: t.overdue, pomodoros: t.pomodoros, private: true, n: 1 };
+      groups.set(t.area!, item);
+      doNext.push(item);
+    } else {
+      doNext.push({
+        id: t.id,
+        title: t.title,
+        meta: [t.project && shortName(t.project), t.area].filter(Boolean).join(" · "),
+        due: t.due,
+        overdue: t.overdue,
+        pomodoros: t.pomodoros,
+      });
+    }
+  }
+
   return {
+    headline,
+    doNext: doNext.slice(0, 3).map((item) => {
+      const { n, ...rest } = item as NextItem & { n?: number };
+      void n;
+      return rest;
+    }),
     tasks: open.slice(0, 40).map(strip),
     doneToday,
     areas,

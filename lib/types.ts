@@ -14,6 +14,18 @@ export type Task = {
   due?: string; // ISO date
   overdue?: boolean;
   note?: string;
+  pomodoros?: number; // 25-minute blocks, from the Tasks "Pomodoros" number property
+};
+
+/** A "Do next" row: one task, or one masked row standing in for a private area's tasks. */
+export type NextItem = {
+  id: string;
+  title: string;
+  meta: string; // "Project · Area"
+  due?: string;
+  overdue?: boolean;
+  pomodoros?: number;
+  private?: boolean;
 };
 
 export type CalendarEvent = {
@@ -36,6 +48,7 @@ export type Project = {
   nextAction?: string;
   lastChange?: { who?: Who; at: string };
   openTasks?: { title: string; who?: Who }[];
+  line?: string; // one short line: what's next (under ~40 characters)
 };
 
 export type Activity = { at: string; who?: Who; text: string };
@@ -45,6 +58,10 @@ export type Dashboard = {
   status: SyncStatus;
   source: "sample" | "live";
   timeZone: string;
+  /** One sentence written by an agent for today; absent when none was written. */
+  headline?: string;
+  doNext: NextItem[];
+  tomorrow: CalendarEvent[];
   today: { done: number; open: number; overdue: number; focus: Task[] };
   tasks: Task[]; // open tasks, for area filtering on the client
   events: CalendarEvent[];

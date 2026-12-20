@@ -44,17 +44,24 @@ export function sampleDashboard(now = new Date()): Dashboard {
     { id: "k5", title: "Book trains Rome → Florence", area: "Travel", project: "Italy trip", status: "To do", assignedTo: "Me", note: "Italy trip · about 20 min." },
   ];
   const projects: Project[] = [
-    { id: "drumchart", name: "DrumChart", area: "Building", status: "Active", nextAction: "Prototype the bar-input grid", brief: "Drum notation editor: write grooves fast, play them back.", lastChange: { who: "Claude Code", at: minsAgo(now, 90) }, openTasks: [{ title: "Prototype the bar-input grid", who: "Me" }, { title: "Write onboarding copy", who: "Me" }, { title: "Export to PDF spike", who: "AI" }] },
-    { id: "lifeos", name: "LifeOS Dashboard", area: "Building", status: "Active", nextAction: "Ship V1 web app", brief: "A calm screen on top of Notion.", lastChange: { who: "Claude Code", at: minsAgo(now, 5) }, openTasks: [{ title: "Ship V1 web app", who: "Claude Code" }, { title: "Define the LifeOS API", who: "AI" }] },
-    { id: "nen", name: "Nen Journey", area: "Building", status: "Active", nextAction: "Ability balance table", brief: "Hunter × Hunter fan game in Unity.", lastChange: { who: "Claude", at: minsAgo(now, 30) }, openTasks: [{ title: "Ability balance table", who: "AI" }, { title: "Training scene blockout", who: "Me" }] },
-    { id: "italy", name: "Italy trip", area: "Travel", status: "Active", nextAction: "Book trains Rome → Florence", brief: "Route, stays and trains.", lastChange: { who: "ChatGPT", at: minsAgo(now, 60 * 48) }, openTasks: [{ title: "Book trains Rome → Florence", who: "Me" }] },
-    { id: "kuiper", name: "Kuiper review", area: "Career", status: "Active", nextAction: "Send design review notes", brief: "Notes for the satellite design review.", lastChange: { who: "Me", at: minsAgo(now, 60 * 72) }, openTasks: [{ title: "Send design review notes", who: "Me" }] },
+    { id: "drumchart", name: "DrumChart", area: "Building", status: "Active", nextAction: "Prototype the bar-input grid", line: "Playback fixed. Next: bar-input grid.", brief: "Drum notation editor: write grooves fast, play them back.", lastChange: { who: "Claude Code", at: minsAgo(now, 90) }, openTasks: [{ title: "Prototype the bar-input grid", who: "Me" }, { title: "Write onboarding copy", who: "Me" }, { title: "Export to PDF spike", who: "AI" }] },
+    { id: "nen", name: "Nen Journey", area: "Building", status: "Active", nextAction: "Ability balance table", line: "Claude drafting ability balance.", brief: "Hunter × Hunter fan game in Unity.", lastChange: { who: "Claude", at: minsAgo(now, 30) }, openTasks: [{ title: "Ability balance table", who: "AI" }, { title: "Training scene blockout", who: "Me" }] },
+    { id: "italy", name: "Italy trip", area: "Travel", status: "Active", nextAction: "Book trains Rome → Florence", line: "Stays added. Trains to book.", brief: "Route, stays and trains.", lastChange: { who: "ChatGPT", at: minsAgo(now, 60 * 48) }, openTasks: [{ title: "Book trains Rome → Florence", who: "Me" }] },
+    { id: "lifeos", name: "LifeOS", area: "Building", status: "Active", nextAction: "Ship V1 web app", line: "Live. Reworking the home screen.", brief: "A calm screen on top of Notion.", lastChange: { who: "Claude Code", at: minsAgo(now, 5) }, openTasks: [{ title: "Ship V1 web app", who: "Claude Code" }, { title: "Define the LifeOS API", who: "AI" }] },
+    { id: "kuiper", name: "Kuiper review", area: "Career", status: "Active", nextAction: "Send design review notes", line: "Notes drafted. Send them.", brief: "Notes for the satellite design review.", lastChange: { who: "Me", at: minsAgo(now, 60 * 72) }, openTasks: [{ title: "Send design review notes", who: "Me" }] },
   ];
   return {
     syncedAt: now.toISOString(),
     status: "synced",
     source: "sample",
     timeZone: TIME_ZONE,
+    headline: "Two overdue. Drums at 10:30.",
+    doNext: [
+      { id: "k1", title: "Send Kuiper review notes", meta: "Kuiper review · Career", due: addDays(today, -2), overdue: true, pomodoros: 2 },
+      { id: "private-Finance", title: "1 Finance task", meta: "Finance · private", due: addDays(today, -1), overdue: true, pomodoros: 1, private: true },
+      { id: "k3", title: "Prototype the bar-input grid", meta: "DrumChart · Building", pomodoros: 3 },
+    ],
+    tomorrow: sampleEvents(addDays(today, 1), "tomorrow"),
     today: { done: 3, open: 3, overdue: 2, focus: tasks.slice(0, 3) },
     tasks,
     events: sampleEvents(today, "today"),

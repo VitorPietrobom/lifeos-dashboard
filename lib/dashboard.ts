@@ -25,13 +25,15 @@ export async function buildDashboard(refreshToken: string | undefined, force = f
   const today = ymdIn(now);
   const errors: string[] = [];
 
-  const [notion, cal] = await Promise.all([
+  const tomorrow = addDays(today, 1);
+  const [notion, cal, calTomorrow] = await Promise.all([
     notionConfigured()
       ? readNotion(now).catch((e: Error) => (errors.push(`Notion: ${e.message}`), null))
       : (errors.push("Notion: NOTION_TOKEN not set"), null),
     refreshToken && googleConfigured()
       ? calendarDay(refreshToken, today).catch((e: Error) => (errors.push(`Calendar: ${e.message}`), null))
       : null,
+    refreshToken && googleConfigured() ? calendarDay(refreshToken, tomorrow).catch(() => null) : null,
   ]);
 
   const open = notion?.tasks ?? [];
@@ -43,6 +45,9 @@ export async function buildDashboard(refreshToken: string | undefined, force = f
     status: notion || cal ? "synced" : "error",
     source: "live",
     timeZone: TIME_ZONE,
+    headline: notion?.headline,
+    doNext: notion?.doNext ?? [],
+    tomorrow: calTomorrow?.events ?? [],
     today: { done: notion?.doneToday ?? 0, open: openToday, overdue, focus: open.slice(0, 3) },
     tasks: open,
     events: cal?.events ?? [],
