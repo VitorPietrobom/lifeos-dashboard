@@ -1,7 +1,7 @@
 import "server-only";
 import { Client } from "@notionhq/client";
-import type { Activity, NextItem, Project, Task } from "./types";
-import { ymdIn } from "./time";
+import type { Activity, Health, HealthValue, NextItem, Project, Task } from "./types";
+import { addDays, ymdIn } from "./time";
 
 // Reads Life OS from Notion with an internal integration token (NOTION_TOKEN).
 // The integration must be shared with the Tasks, Projects and Areas databases.
@@ -12,6 +12,8 @@ const DS = {
   areas: process.env.NOTION_AREAS_DS || "43b0452e-03e8-815a-8ee2-000b58a12d65",
   /** Optional "Daily brief" data source (Date + Headline), written by an agent each morning. */
   brief: process.env.NOTION_BRIEF_DS || "",
+  /** "Health Metrics": one row per day (Apple Health / WHOOP summaries). */
+  health: process.env.NOTION_HEALTH_DS || "43b0452e-03e8-8123-8112-000b54507698",
 };
 
 export function notionConfigured() {
@@ -72,6 +74,48 @@ async function readHeadline(today: string): Promise<string | undefined> {
   });
   const page: Page = res.results[0];
   return page ? text(prop(page, "Headline")) || undefined : undefined;
+}
+
+/**
+ * Latest sleep, steps, exercise and heart values from Health Metrics, each with
+ * the average of up to 7 earlier days. Example rows are ignored; a Partial row
+ * for today counts as "so far" and is left out of the averages.
+ */
+export async function readHealth(now = new Date()): Promise<Health | undefined> {
+  if (!DS.health) return undefined;
+  const today = ymdIn(now);
+  const res = await notion().dataSources.query({
+    data_source_id: DS.health,
+    filter: { property: "Date", date: { on_or_after: addDays(today, -8) } },
+    sorts: [{ property: "Date", direction: "descending" }],
+    page_size: 20,
+  });
+  const rows = (res.results as Page[])
+    .filter((r) => r.object === "page" && !r.in_trash && !r.archived)
+    .map((r) => ({ r, date: dateStart(prop(r, "Date"))?.slice(0, 10), quality: choice(prop(r, "Data Quality")) }))
+    .filter((x): x is typeof x & { date: string } => !!x.date && x.date <= today && x.quality !== "Example");
+
+  const pick = (name: string): HealthValue | undefined => {
+    const vals = rows
+      .map((x) => ({ date: x.date, value: num(prop(x.r, name)), partial: x.quality === "Partial" }))
+      .filter((v): v is typeof v & { value: number } => v.value !== undefined);
+    if (!vals.length) return undefined;
+    // Today's partial row is "so far"; an older partial row only stands in when nothing complete exists.
+    const latest = vals.find((v) => !v.partial || v.date === today) ?? vals[0];
+    const rest = vals.filter((v) => v !== latest && v.date < latest.date);
+    const earlier = rest.filter((v) => !v.partial).slice(0, 7).map((v) => v.value);
+    const avg = earlier.length >= 2 ? earlier.reduce((a, b) => a + b, 0) / earlier.length : undefined;
+    return { value: latest.value, date: latest.date, avg, partial: latest.partial || undefined };
+  };
+
+  const health: Health = {
+    sleep: pick("Sleep (hours)"),
+    steps: pick("Steps"),
+    exercise: pick("Exercise Minutes"),
+    restingHr: pick("Resting HR (bpm)"),
+    hrv: pick("HRV (ms)"),
+  };
+  return Object.values(health).some(Boolean) ? health : undefined;
 }
 
 const userNames = new Map<string, string | undefined>();

@@ -51,6 +51,22 @@ export type Project = {
   line?: string; // one short line: what's next (under ~40 characters)
 };
 
+/** One health measure: the latest daily value and the average of the days before it. */
+export type HealthValue = {
+  value: number;
+  date: string; // YYYY-MM-DD of the row the value came from
+  avg?: number; // mean of up to 7 earlier days, when at least 2 have a value
+  partial?: boolean; // the row is incomplete (today's: "so far")
+};
+
+export type Health = {
+  sleep?: HealthValue; // hours
+  steps?: HealthValue;
+  exercise?: HealthValue; // minutes
+  restingHr?: HealthValue; // bpm
+  hrv?: HealthValue; // ms
+};
+
 export type Activity = { at: string; who?: Who; text: string };
 
 export type Dashboard = {
@@ -69,6 +85,8 @@ export type Dashboard = {
   projectCounts: { active: number; paused: number };
   areas: { name: string; openTasks: number }[];
   activity: Activity[];
+  /** Daily metrics from the Health Metrics data source; absent when unavailable. */
+  health?: Health;
   errors?: string[];
 };
 

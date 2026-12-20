@@ -83,5 +83,12 @@ export function sampleDashboard(now = new Date()): Dashboard {
       { at: minsAgo(now, 60 * 28), who: "Muse", text: "Added 3 recipes" },
       { at: minsAgo(now, 60 * 72), who: "Claude", text: "Paused the Roblox game" },
     ],
+    health: {
+      sleep: { value: 7.2, date: today, avg: 6.8 },
+      steps: { value: 4210, date: today, avg: 8650, partial: true },
+      exercise: { value: 35, date: today, partial: true },
+      restingHr: { value: 61, date: today, avg: 63 },
+      hrv: { value: 64, date: addDays(today, -1), avg: 59 },
+    },
   };
 }

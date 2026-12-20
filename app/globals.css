@@ -88,6 +88,16 @@ body { font-family: var(--serif); -webkit-font-smoothing: antialiased; }
 .b-project-name { font-size: calc(28 * var(--u)); font-weight: 600; width: calc(230 * var(--u)); flex: none; }
 .b-project-line { flex: 1; font-size: calc(26 * var(--u)); color: var(--ink-line); }
 
+.b-health { margin-top: calc(44 * var(--u)); }
+.b-health > .b-label { margin-bottom: calc(16 * var(--u)); }
+.b-health-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(24 * var(--u)); }
+.b-hm { display: flex; flex-direction: column; gap: calc(4 * var(--u)); min-width: 0; }
+.b-hm-value { font-size: calc(44 * var(--u)); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.b-hm-unit { font-size: calc(24 * var(--u)); font-weight: 400; color: var(--ink-2); }
+.b-hm-label { font-size: calc(26 * var(--u)); }
+.b-hm-sub { font-family: var(--sans); font-size: calc(17 * var(--u)); color: var(--ink-2); }
+.b-hm-label, .b-hm-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 /* Horizontal screens: the same sections in two columns (1920×1080 board). */
 @media (orientation: landscape) {
   :root { --u: min(100vw / 1920, 100vh / 1080); }
@@ -101,6 +111,7 @@ body { font-family: var(--serif); -webkit-font-smoothing: antialiased; }
   .col-b { flex: 1; }
   .col-b > .b-today { margin-top: calc(12 * var(--u)); }
   .b-tomorrow { margin-top: calc(40 * var(--u)); }
+  .b-health { margin-top: calc(28 * var(--u)); }
 }
 
 /* ---------- sign-in ---------- */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { CalendarEvent, Dashboard as Data, NextItem, Project } from "@/lib/types";
+import type { CalendarEvent, Dashboard as Data, Health as HealthData, HealthValue, NextItem, Project } from "@/lib/types";
 
 // Option C2, "daily brief": date, one headline, three things to do next,
 // today's calendar with a NOW line, tomorrow in one row, projects in motion.
@@ -112,7 +112,8 @@ export default function Dashboard() {
       <div className="col col-b">
         <Today events={data.events} now={now} tz={tz} />
         <Tomorrow events={data.tomorrow ?? []} tz={tz} />
-        <Projects projects={data.projects.slice(0, 4)} />
+        <Projects projects={data.projects.slice(0, data.health ? 3 : 4)} />
+        {data.health && <Health health={data.health} today={today} />}
       </div>
     </main>
   );
@@ -240,6 +241,66 @@ function Projects({ projects }: { projects: Project[] }) {
           <span className="b-project-line">{p.line ?? p.nextAction ?? ""}</span>
         </div>
       ))}
+    </section>
+  );
+}
+
+const nf = (n: number, digits = 0) => n.toLocaleString("en-US", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+
+/** "Dec 16" when a value is older than yesterday, so a stale number never reads as today's. */
+function age(v: HealthValue, today: string) {
+  const days = dayDiff(today, v.date);
+  if (days <= 1) return null;
+  return new Date(`${v.date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+}
+
+function Health({ health, today }: { health: HealthData; today: string }) {
+  const { sleep, steps, exercise, restingHr, hrv } = health;
+  const cells: { key: string; value: string; unit?: string; label: string; sub: (string | null | false | undefined)[] }[] = [];
+  if (sleep) cells.push({
+    key: "sleep", value: nf(sleep.value, 1), unit: "h", label: "Sleep",
+    sub: [sleep.avg !== undefined && `avg ${nf(sleep.avg, 1)} h`, age(sleep, today)],
+  });
+  if (steps || exercise) {
+    const lead = steps ?? exercise!;
+    cells.push({
+      key: "steps", value: steps ? nf(steps.value) : nf(exercise!.value), unit: steps ? undefined : "min",
+      label: steps ? (steps.partial && steps.date === today ? "Steps so far" : "Steps") : "Exercise",
+      sub: [
+        steps?.partial && steps.date !== today && "partial day",
+        steps && exercise && `${nf(exercise.value)} min exercise`,
+        steps?.avg !== undefined && `avg ${nf(steps.avg)}`,
+        age(lead, today),
+      ],
+    });
+  }
+  if (restingHr || hrv) {
+    const lead = restingHr ?? hrv!;
+    cells.push({
+      key: "heart", value: nf(lead.value), unit: restingHr ? "bpm" : "ms", label: restingHr ? "Resting HR" : "HRV",
+      sub: [
+        restingHr && hrv && `HRV ${nf(hrv.value)} ms`,
+        lead.avg !== undefined && `avg ${nf(lead.avg)}`,
+        age(lead, today),
+      ],
+    });
+  }
+  if (!cells.length) return null;
+  return (
+    <section aria-label="Health" className="b-health">
+      <h2 className="b-label">Health</h2>
+      <div className="b-health-row">
+        {cells.map((c) => (
+          <div key={c.key} className="b-hm">
+            <span className="b-hm-value">
+              {c.value}
+              {c.unit && <span className="b-hm-unit"> {c.unit}</span>}
+            </span>
+            <span className="b-hm-label">{c.label}</span>
+            <span className="b-hm-sub">{c.sub.filter(Boolean).join(" · ")}</span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

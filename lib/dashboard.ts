@@ -3,7 +3,7 @@ import type { Dashboard, DayCalendar } from "./types";
 import { sampleDashboard, sampleEvents } from "./sample";
 import { addDays, TIME_ZONE, ymdIn } from "./time";
 import { calendarDay, calendarIds, googleConfigured } from "./google";
-import { notionConfigured, readNotion } from "./notion";
+import { notionConfigured, readHealth, readNotion } from "./notion";
 
 /** Sample mode: explicit flag, or nothing configured at all. */
 export function sampleMode() {
@@ -26,7 +26,7 @@ export async function buildDashboard(refreshToken: string | undefined, force = f
   const errors: string[] = [];
 
   const tomorrow = addDays(today, 1);
-  const [notion, cal, calTomorrow] = await Promise.all([
+  const [notion, cal, calTomorrow, health] = await Promise.all([
     notionConfigured()
       ? readNotion(now).catch((e: Error) => (errors.push(`Notion: ${e.message}`), null))
       : (errors.push("Notion: NOTION_TOKEN not set"), null),
@@ -34,6 +34,9 @@ export async function buildDashboard(refreshToken: string | undefined, force = f
       ? calendarDay(refreshToken, today).catch((e: Error) => (errors.push(`Calendar: ${e.message}`), null))
       : null,
     refreshToken && googleConfigured() ? calendarDay(refreshToken, tomorrow).catch(() => null) : null,
+    notionConfigured()
+      ? readHealth(now).catch((e: Error) => (errors.push(`Health: ${e.message}`), undefined))
+      : undefined,
   ]);
 
   const open = notion?.tasks ?? [];
@@ -55,6 +58,7 @@ export async function buildDashboard(refreshToken: string | undefined, force = f
     projectCounts: notion?.projectCounts ?? { active: 0, paused: 0 },
     areas: notion?.areas ?? [],
     activity: notion?.activity ?? [],
+    health,
     errors: errors.length ? errors : undefined,
   };
   cache = { key, at: now.getTime(), data };
